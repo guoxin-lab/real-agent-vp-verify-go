@@ -1,10 +1,10 @@
-# Real-Agent VP 验证 SDK(Go)
+# Real-Agent VP 验证 SDK（Go）
 
-**VP (Verifiable Presentation) 验证** Go SDK。
+供验证方校验出示方提交的 Real-Agent VP：确认 holder 签名有效、内层 VC 由国信签发、凭证在有效期内且归属于出示方。
 
 ## 安装
 
-把本目录源码放到使用方项目的 `third_party/real-agent-vp-verify-go/`,在使用方 `go.mod` 里加:
+把本目录源码放到使用方项目的 `third_party/real-agent-vp-verify-go/`，在使用方 `go.mod` 里加：
 
 ```
 require realagent/vp-sdk v1.0.0
@@ -14,18 +14,20 @@ replace realagent/vp-sdk => ./third_party/real-agent-vp-verify-go
 
 ## 环境要求
 
-- Go 1.26.3+(`go.mod` 声明 `go 1.26.3`)
+- Go 1.26.3+（`go.mod` 声明 `go 1.26.3`）
 
 ## 签名验证模型
 
-没有 resolver,公钥来源固定:
+- **VP 签名**：用 VP JWT header 的 `kid` 验签；该 `kid` 必须本身就是 holder 的未压缩 SM2 公钥 hex。
+- **VC 签名**：用调用方传入的 `issuerPublicKey` 验签，必须与国信发证方当前配置一致；VC 的 `header.kid` 只做非空校验，不参与取公钥。
 
-- **VP 签名**:holder 公钥取自 VP JWT header 的 `kid`,该 `kid` 必须本身就是未压缩 SM2 公钥 hex。
-- **内层 VC 签名**:使用编译期写死的 issuer 公钥(`internal/codec/issuer.go`),不可配置,只认该 issuer。
-- **VC disclosure 位置**:内层 VC 的 disclosure digest 需出现在 VC JWT payload 的顶层 `_sd` 中。
-- `kid` / `holder` / `issuer` 都不做 DID 解析,使用方如需要 DID 归属校验,请拿到结果后自行处理。
+国信发证方 issuer 公钥（未压缩 SM2，130 字符 hex，`04` 前缀；也接受 128 字符裸 X||Y）：
 
-## 验证VP
+```
+04898ffef8ac755f351b1d923a83dd910cf4f54b913e56e6dcf39c320c11adc936c097d7bcac66e79c565718823d43fd9db7ffcababf02d17d75aab2ac30465ab6
+```
+
+## 验证 VP
 
 ```go
 import (
@@ -35,8 +37,9 @@ import (
     vpsdk "realagent/vp-sdk"
 )
 
-res, err := vpsdk.VerifyVP(ctx, 
+res, err := vpsdk.VerifyVP(ctx,
     vpSdJwt,                          // 待验证的VP原文
+    issuerPublicKeyHex,               // 必填:国信发证方当前配置的 issuer 公钥 hex(见上)
     vpsdk.WithNonce(expectedNonce),   // 期望 nonce;"" 则跳过,非空时校验 VP.payload.nonce 一致
     vpsdk.WithAud(expectedAud),       // 期望 audience;"" 则跳过,非空时校验 VP.payload.aud 一致
     vpsdk.WithValidityAt(time.Now()), // 时间校验参考点;不调用则跳过所有时间校验(VP iat/exp、VC validFrom/validUntil、VP 时间窗落在 VC 窗内)
@@ -44,14 +47,13 @@ res, err := vpsdk.VerifyVP(ctx,
 if err != nil {
     // 处理验证失败
 }
-// res.Holder / res.InnerVC.CredentialSubject / res.Nonce / ...
 ```
 
-成功时 `res` 是 `*VPVerifyResult`,内含 holder、nonce、aud、iat/exp、所有 disclosures,以及递归验证后的 `InnerVC *VCVerifyResult`(含 issuer、validFrom/validUntil、subject 等)。
+成功时返回 `*VPVerifyResult`，包含 holder、nonce、aud、iat/exp、所有 disclosures，以及递归验证后的 `InnerVC`（`*VCVerifyResult`，含 issuer、validFrom/validUntil、subject 等）。
 
 ## 错误处理
 
-失败统一返回 `*VerifyError`,用 `errors.As` 解包后按 `Reason` 分支:
+失败统一返回 `*VerifyError`，用 `errors.As` 解包后按 `Reason` 分支：
 
 ```go
 import "errors"

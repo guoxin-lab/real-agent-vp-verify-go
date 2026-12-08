@@ -6,7 +6,7 @@
 //
 // 签名验证策略(无 resolver):
 //   - VP 签名:JWT header.kid 就是 holder 的未压缩 SM2 公钥 hex
-//   - VP 内嵌 VC 签名:使用写死的 issuer 公钥(internal/codec/issuer.go)
+//   - VP 内嵌 VC 签名:使用调用方传入的 issuer 公钥(VerifyVP 必填参数)
 package vpsdk
 
 import (
@@ -68,9 +68,13 @@ func WithValidityAt(t time.Time) Option { return api.WithValidityAt(t) }
 //
 // 签名验证策略:
 //   - VP 签名使用 JWT header.kid 作为 holder 公钥(kid 本身就是未压缩 SM2 公钥 hex)
-//   - 内嵌 VC 签名使用写死的 issuer 公钥
+//   - 内嵌 VC 签名使用 issuerPublicKey 参数传入的公钥
+//
+// issuerPublicKey 必填,须与签发方当前配置的公钥一致
+// (未压缩 SM2 公钥 hex,130 字符 04 前缀;也接受 128 字符裸 X||Y)。
+// 传空返回 ReasonInvalidArgument。
 //
 // 失败返回 *VerifyError,可用 errors.As 提取 Reason 做分支。
-func VerifyVP(ctx context.Context, vpSdJwt string, opts ...Option) (*VPVerifyResult, error) {
-	return codec.VerifyVP(ctx, vpSdJwt, opts)
+func VerifyVP(ctx context.Context, vpSdJwt, issuerPublicKey string, opts ...Option) (*VPVerifyResult, error) {
+	return codec.VerifyVP(ctx, vpSdJwt, issuerPublicKey, opts)
 }

@@ -14,11 +14,14 @@ import (
 	"realagent/vp-sdk/internal/validity"
 )
 
-// verifyVC 验证一条 VC SD-JWT,使用写死的 issuer 公钥。spec §7。
+// verifyVC 验证一条 VC SD-JWT,使用调用方传入的 issuer 公钥。spec §7。
 // 不对外暴露:仅由 VerifyVP 递归调用。
-func verifyVC(ctx context.Context, vcSdJwt string, opts []api.Option) (*api.VCVerifyResult, error) {
+func verifyVC(ctx context.Context, vcSdJwt, issuerPublicKey string, opts []api.Option) (*api.VCVerifyResult, error) {
 	if vcSdJwt == "" {
 		return nil, ve(api.ReasonInvalidArgument, "vc.verify", "", "empty vcSdJwt", nil)
+	}
+	if issuerPublicKey == "" {
+		return nil, ve(api.ReasonInvalidArgument, "vc.verify", "issuerPublicKey", "empty issuerPublicKey", nil)
 	}
 
 	cfg := api.NewConfig(opts)
@@ -51,8 +54,8 @@ func verifyVC(ctx context.Context, vcSdJwt string, opts []api.Option) (*api.VCVe
 		return nil, ve(api.ReasonPayloadInvalid, "vc.payload", "_sd_alg", "expected SM3", nil)
 	}
 
-	// VC 签发方公钥写死(header.KID 不参与派发,仅做存在性校验)
-	pubHex := issuerPubKeyHex
+	// VC 签发方公钥由调用方传入(header.KID 不参与派发,仅做存在性校验)
+	pubHex := issuerPublicKey
 
 	sigDER, err := sdjwt.Base64URLDecode(sigB64)
 	if err != nil {

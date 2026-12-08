@@ -36,10 +36,13 @@ type vcFieldEntry struct {
 //
 // 签名验证策略(无 resolver):
 //   - VP 签名:JWT header.kid 就是 holder 的未压缩 SM2 公钥 hex,直接使用
-//   - 内嵌 VC 签名:使用写死的 issuer 公钥(见 issuer.go)
-func VerifyVP(ctx context.Context, vpSdJwt string, opts []api.Option) (*api.VPVerifyResult, error) {
+//   - 内嵌 VC 签名:使用 issuerPublicKey 参数传入的公钥
+func VerifyVP(ctx context.Context, vpSdJwt, issuerPublicKey string, opts []api.Option) (*api.VPVerifyResult, error) {
 	if vpSdJwt == "" {
 		return nil, ve(api.ReasonInvalidArgument, "vp.verify", "", "empty vpSdJwt", nil)
+	}
+	if issuerPublicKey == "" {
+		return nil, ve(api.ReasonInvalidArgument, "vp.verify", "issuerPublicKey", "empty issuerPublicKey", nil)
 	}
 
 	cfg := api.NewConfig(opts)
@@ -149,7 +152,7 @@ func VerifyVP(ctx context.Context, vpSdJwt string, opts []api.Option) (*api.VPVe
 	}
 
 	// 递归验证内层 VC(沿用相同 opts,内层 VC 用相同时间点校验有效期)
-	innerRes, err := verifyVC(ctx, innerVCStr, opts)
+	innerRes, err := verifyVC(ctx, innerVCStr, issuerPublicKey, opts)
 	if err != nil {
 		return nil, err // 内层错误透传
 	}
